@@ -14,6 +14,7 @@ Local Kubernetes labs on kind (`kind-dev`) with MetalLB + nginx Ingress.
 | [lab8](lab8/) | Horizontal Pod Autoscaler — CPU web app + stress Job |
 | [lab9](lab9/) | Redis Streams — producer API + workers + stream dashboard |
 | [lab10](lab10/) | Redis Streams + KEDA — lag-based worker autoscaling |
+| [lab11](lab11/) | Install Argo CD with Helm + first GitOps Application |
 
 ## Architecture overview
 
@@ -106,10 +107,21 @@ flowchart TB
     L10Redis -->|"redis_stream_*"| Prom
   end
 
+  subgraph lab11 [Lab 11]
+    Argo["Argo CD<br/>Helm chart"]
+    ArgoIng["Ingress argocd.test.local"]
+    GuestApp["Application guestbook"]
+    GuestUI["guestbook-ui<br/>guestbook.test.local"]
+    ArgoIng --> Argo
+    Argo --> GuestApp --> GuestUI
+  end
+
   DNS --> LB --> IC
   IC --> L1Ing
   IC --> L2Ing
   IC --> L3Ing
+  IC --> ArgoIng
+  IC --> GuestUI
   CM -.-> L3Ing
 ```
 
@@ -141,6 +153,7 @@ kubectl apply -f lab4/grafana.yml
 # lab8 — HPA + stress Job (see lab8/README.md; needs metrics-server)
 # lab9 — Redis Streams (own Redis + producer/worker/dashboard; see lab9/README.md)
 # lab10 — Redis Streams + KEDA worker autoscaling (see lab10/README.md; needs KEDA)
+# lab11 — Argo CD via Helm (see lab11/README.md)
 
 # dashboard UI (after Dashboard + local CA are installed)
 kubectl apply -f setup/dashboard/admin-user.yml

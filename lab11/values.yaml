@@ -1,0 +1,34 @@
+# Lab 11 — Argo CD Helm values (kind + ingress-nginx + *.test.local)
+#
+# HTTP UI at http://argocd.test.local
+# Ingress terminates HTTP; argocd-server runs insecure (no TLS on the pod).
+#
+# Install (from repo root):
+#   helm upgrade --install argocd argo/argo-cd \
+#     --namespace argocd --create-namespace \
+#     --version 10.20.14 \
+#     -f lab11/values.yaml --wait --timeout 5m
+
+global:
+  domain: argocd.test.local
+
+configs:
+  params:
+    # TLS is terminated at Ingress (or not used on local HTTP labs).
+    server.insecure: true
+
+server:
+  replicas: 1
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hostname: argocd.test.local
+    annotations:
+      nginx.ingress.kubernetes.io/backend-protocol: HTTP
+
+# Local lab: admin password only (no Dex SSO) and skip the notifications controller.
+dex:
+  enabled: false
+
+notifications:
+  enabled: false

@@ -1,0 +1,26 @@
+# Lab 11 — Ingress for the guestbook example app (synced by Argo CD)
+# Apply after the guestbook Application is Synced / Healthy:
+#   kubectl apply -f lab11/guestbook-ingress.yml
+#
+# UI: http://guestbook.test.local
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: guestbook-ui
+  namespace: guestbook
+  labels:
+    app: guestbook-ui
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: guestbook.test.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: guestbook-ui
+                port:
+                  number: 80

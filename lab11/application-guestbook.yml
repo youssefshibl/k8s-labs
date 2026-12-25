@@ -1,0 +1,32 @@
+# Lab 11 — first Argo CD Application (public example app)
+# Source: https://github.com/argoproj/argocd-example-apps  path: guestbook
+# Apply after Argo CD is Ready:
+#   kubectl apply -f lab11/application-guestbook.yml
+#
+# UI: http://argocd.test.local  → Application "guestbook"
+# App:  http://guestbook.test.local  (after you add that Ingress, or use port-forward)
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guestbook
+  namespace: argocd
+  labels:
+    app: guestbook
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/argoproj/argocd-example-apps.git
+    targetRevision: HEAD
+    path: guestbook
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: guestbook
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
