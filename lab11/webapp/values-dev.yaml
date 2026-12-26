@@ -3,7 +3,7 @@ environment: dev
 namespace: webapp-dev
 
 web:
-  replicas: 2
+  replicas: 3
 
 ingress:
   host: webapp-dev.test.local
