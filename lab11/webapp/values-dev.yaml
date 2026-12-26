@@ -1,6 +1,6 @@
 # Overrides used by lab11/application-webapp.yml
 web:
-  replicas: 3
+  replicas: 2
 
 ingress:
   host: webapp.test.local
