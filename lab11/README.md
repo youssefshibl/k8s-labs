@@ -215,6 +215,11 @@ Then create the Application:
 
 ```bash
 kubectl apply -f lab11/application-webapp.yml
+```
+
+The `webapp` Application uses manual sync. Open http://argocd.test.local, select **webapp**, and click **Sync**. Then check its status:
+
+```bash
 kubectl -n argocd get application webapp
 kubectl -n webapp get deploy,svc,pods,pvc,ingress
 ```
@@ -230,6 +235,8 @@ To change the deployment, edit [`webapp/values-dev.yaml`](webapp/values-dev.yaml
 ```bash
 kubectl -n argocd annotate application webapp argocd.argoproj.io/refresh=normal --overwrite
 ```
+
+The Application will show **OutOfSync**. Click **Sync** in the Argo CD UI to deploy the change.
 
 ## Upgrade values
 

@@ -18,9 +18,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: webapp
+  # Manual sync: trigger Sync from the Argo CD UI or CLI.
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - CreateNamespace=true
