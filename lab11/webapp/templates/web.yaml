@@ -1,0 +1,127 @@
+{{- $web := dict "root" . "component" "web" -}}
+{{- $db := dict "root" . "component" "mongodb" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "webapp.name" $web }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "webapp.labels" $web | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels:
+      {{- include "webapp.selectorLabels" $web | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "webapp.labels" $web | nindent 8 }}
+      annotations:
+        checksum/mongodb-auth: {{ toJson .Values.mongodb.auth | sha256sum }}
+    spec:
+      initContainers:
+        - name: wait-for-mongodb
+          image: "{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
+          imagePullPolicy: {{ .Values.web.image.pullPolicy }}
+          command:
+            - node
+            - -e
+            - |
+              const net = require('net');
+              function check() {
+                const s = net.connect(27017, process.env.DB_HOST);
+                s.setTimeout(2000);
+                s.on('connect', () => process.exit(0));
+                s.on('timeout', () => s.destroy());
+                s.on('error', () => {});
+                s.on('close', () => {
+                  console.log('Waiting for MongoDB...');
+                  setTimeout(check, 3000);
+                });
+              }
+              check();
+          env:
+            - name: DB_HOST
+              value: {{ include "webapp.name" $db | quote }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+      containers:
+        - name: web
+          image: "{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
+          imagePullPolicy: {{ .Values.web.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            - name: ME_CONFIG_MONGODB_ADMINUSERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "webapp.name" $db }}
+                  key: username
+            - name: ME_CONFIG_MONGODB_ADMINPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "webapp.name" $db }}
+                  key: password
+            - name: ME_CONFIG_MONGODB_URL
+              value: "mongodb://$(ME_CONFIG_MONGODB_ADMINUSERNAME):$(ME_CONFIG_MONGODB_ADMINPASSWORD)@{{ include "webapp.name" $db }}:27017/?authSource=admin"
+            - name: ME_CONFIG_BASICAUTH
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "webapp.name" $web }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "webapp.labels" $web | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "webapp.selectorLabels" $web | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.web.service.port }}
+      targetPort: http
+---
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "webapp.name" $web }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "webapp.labels" $web | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "webapp.name" $web }}
+                port:
+                  number: {{ .Values.web.service.port }}
+{{- end }}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: webapp
+description: Sample mongo-express web app with MongoDB
+type: application
+version: 0.1.0
+appVersion: "1.0.2-20"

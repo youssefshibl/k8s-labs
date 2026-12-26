@@ -1,0 +1,11 @@
+# Overrides used by lab11/application-webapp.yml
+web:
+  replicas: 2
+
+ingress:
+  host: webapp.test.local
+
+mongodb:
+  persistence:
+    enabled: true
+    size: 1Gi

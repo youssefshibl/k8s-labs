@@ -9,6 +9,10 @@ Install **[Argo CD](https://argo-cd.readthedocs.io/)** on the local kind cluster
 | [`values.yaml`](values.yaml) | Helm values — Ingress host, `server.insecure`, Dex / notifications off |
 | [`application-guestbook.yml`](application-guestbook.yml) | Argo CD `Application` — Git → namespace `guestbook` |
 | [`guestbook-ingress.yml`](guestbook-ingress.yml) | Ingress for the synced guestbook UI |
+| [`webapp/`](webapp/) | Helm chart — mongo-express web app + MongoDB + Ingress |
+| [`webapp/values.yaml`](webapp/values.yaml) | Default values for the web app chart |
+| [`webapp/values-dev.yaml`](webapp/values-dev.yaml) | Overrides used by the `webapp` Argo CD Application |
+| [`application-webapp.yml`](application-webapp.yml) | Argo CD `Application` — deploys `lab11/webapp` → namespace `webapp` |
 
 ## What this creates
 
@@ -186,6 +190,47 @@ kubectl -n guestbook get deploy guestbook-ui -w
 
 Argo CD should scale it back to the Git replica count.
 
+## Helm chart Application (web app + MongoDB)
+
+The [`webapp/`](webapp/) directory is a Helm chart that deploys **mongo-express** and **MongoDB** with a persistent volume. The [`application-webapp.yml`](application-webapp.yml) Application tells Argo CD to read this chart from the `k8s-labs` Git repository and apply [`webapp/values-dev.yaml`](webapp/values-dev.yaml) on top of [`webapp/values.yaml`](webapp/values.yaml).
+
+```mermaid
+flowchart LR
+  Git["Git k8s-labs<br/>lab11/webapp"] --> Argo["Argo CD<br/>Application webapp"]
+  Argo --> Web["mongo-express<br/>webapp.test.local"]
+  Argo --> DB["MongoDB + PVC"]
+  Web --> DB
+```
+
+Preview the rendered chart locally:
+
+```bash
+helm lint lab11/webapp -f lab11/webapp/values-dev.yaml
+helm template webapp lab11/webapp --namespace webapp -f lab11/webapp/values-dev.yaml
+```
+
+Argo CD reads files from Git. Commit and push the `lab11/webapp/` chart to the `main` branch of the repository configured in `application-webapp.yml`. If you use a fork, change `spec.source.repoURL` to your repository.
+
+Then create the Application:
+
+```bash
+kubectl apply -f lab11/application-webapp.yml
+kubectl -n argocd get application webapp
+kubectl -n webapp get deploy,svc,pods,pvc,ingress
+```
+
+Expect **Synced** and **Healthy**, then open:
+
+```
+http://webapp.test.local
+```
+
+To change the deployment, edit [`webapp/values-dev.yaml`](webapp/values-dev.yaml), for example `web.replicas`, and commit and push the change. Argo CD detects the change automatically, or you can request a refresh:
+
+```bash
+kubectl -n argocd annotate application webapp argocd.argoproj.io/refresh=normal --overwrite
+```
+
 ## Upgrade values
 
 Edit [`values.yaml`](values.yaml), then:
@@ -200,7 +245,11 @@ helm upgrade argocd argo/argo-cd \
 
 ## Cleanup
 
+Deleting the `webapp` Application also deletes its MongoDB persistent volume and data.
+
 ```bash
+kubectl delete -f lab11/application-webapp.yml --ignore-not-found
+kubectl delete namespace webapp --ignore-not-found
 kubectl delete -f lab11/guestbook-ingress.yml --ignore-not-found
 kubectl delete -f lab11/application-guestbook.yml --ignore-not-found
 kubectl delete namespace guestbook --ignore-not-found

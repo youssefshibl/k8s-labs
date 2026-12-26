@@ -1,0 +1,44 @@
+# Default values for the sample web app and MongoDB
+
+web:
+  replicas: 1
+  image:
+    repository: mongo-express
+    tag: "1.0.2-20"
+    pullPolicy: IfNotPresent
+  service:
+    port: 80
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  host: webapp.test.local
+
+mongodb:
+  image:
+    repository: mongo
+    tag: "7.0"
+    pullPolicy: IfNotPresent
+  # Lab credentials. Use URL-safe characters for username and password.
+  auth:
+    username: admin
+    password: changeme
+    database: testdb
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: "" # empty uses the cluster default StorageClass
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

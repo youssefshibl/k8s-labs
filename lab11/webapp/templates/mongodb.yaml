@@ -1,0 +1,115 @@
+{{- $db := dict "root" . "component" "mongodb" -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "webapp.name" $db }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "webapp.labels" $db | nindent 4 }}
+type: Opaque
+stringData:
+  username: {{ .Values.mongodb.auth.username | quote }}
+  password: {{ .Values.mongodb.auth.password | quote }}
+  database: {{ .Values.mongodb.auth.database | quote }}
+---
+{{- if .Values.mongodb.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "webapp.name" $db }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "webapp.labels" $db | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .Values.mongodb.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.mongodb.persistence.size | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "webapp.name" $db }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "webapp.labels" $db | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "webapp.selectorLabels" $db | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "webapp.labels" $db | nindent 8 }}
+      annotations:
+        checksum/mongodb-auth: {{ toJson .Values.mongodb.auth | sha256sum }}
+    spec:
+      containers:
+        - name: mongodb
+          image: "{{ .Values.mongodb.image.repository }}:{{ .Values.mongodb.image.tag }}"
+          imagePullPolicy: {{ .Values.mongodb.image.pullPolicy }}
+          ports:
+            - name: mongodb
+              containerPort: 27017
+          env:
+            - name: MONGO_INITDB_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "webapp.name" $db }}
+                  key: username
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "webapp.name" $db }}
+                  key: password
+            - name: MONGO_INITDB_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "webapp.name" $db }}
+                  key: database
+          startupProbe:
+            tcpSocket:
+              port: mongodb
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            tcpSocket:
+              port: mongodb
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.mongodb.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+      volumes:
+        - name: data
+          {{- if .Values.mongodb.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "webapp.name" $db }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "webapp.name" $db }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "webapp.labels" $db | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "webapp.selectorLabels" $db | nindent 4 }}
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: mongodb
