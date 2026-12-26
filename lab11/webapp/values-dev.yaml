@@ -1,11 +1,16 @@
-# Overrides used by lab11/application-webapp.yml
+# Development environment
+environment: dev
+namespace: webapp-dev
+
 web:
   replicas: 2
 
 ingress:
-  host: webapp.test.local
+  host: webapp-dev.test.local
 
 mongodb:
+  auth:
+    database: devdb
   persistence:
     enabled: true
     size: 1Gi

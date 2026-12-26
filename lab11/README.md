@@ -11,8 +11,10 @@ Install **[Argo CD](https://argo-cd.readthedocs.io/)** on the local kind cluster
 | [`guestbook-ingress.yml`](guestbook-ingress.yml) | Ingress for the synced guestbook UI |
 | [`webapp/`](webapp/) | Helm chart — mongo-express web app + MongoDB + Ingress |
 | [`webapp/values.yaml`](webapp/values.yaml) | Default values for the web app chart |
-| [`webapp/values-dev.yaml`](webapp/values-dev.yaml) | Overrides used by the `webapp` Argo CD Application |
-| [`application-webapp.yml`](application-webapp.yml) | Argo CD `Application` — deploys `lab11/webapp` → namespace `webapp` |
+| [`webapp/values-dev.yaml`](webapp/values-dev.yaml) | Development overrides — namespace `webapp-dev` |
+| [`webapp/values-staging.yaml`](webapp/values-staging.yaml) | Staging overrides — namespace `webapp-staging` |
+| [`webapp/values-prod.yaml`](webapp/values-prod.yaml) | Production overrides — namespace `webapp-prod` |
+| [`application-webapp.yml`](application-webapp.yml) | Argo CD `ApplicationSet` — generates one Application per environment |
 
 ## What this creates
 
@@ -190,53 +192,76 @@ kubectl -n guestbook get deploy guestbook-ui -w
 
 Argo CD should scale it back to the Git replica count.
 
-## Helm chart Application (web app + MongoDB)
+## Helm chart ApplicationSet (web app + MongoDB)
 
-The [`webapp/`](webapp/) directory is a Helm chart that deploys **mongo-express** and **MongoDB** with a persistent volume. The [`application-webapp.yml`](application-webapp.yml) Application tells Argo CD to read this chart from the `k8s-labs` Git repository and apply [`webapp/values-dev.yaml`](webapp/values-dev.yaml) on top of [`webapp/values.yaml`](webapp/values.yaml).
+The [`webapp/`](webapp/) directory is a Helm chart that deploys **mongo-express** and **MongoDB** with a persistent volume. The [`application-webapp.yml`](application-webapp.yml) **ApplicationSet** discovers every `lab11/webapp/values-*.yaml` file in Git and generates one Application for each file. Each Application applies its environment values on top of [`webapp/values.yaml`](webapp/values.yaml).
+
+| Environment | Values file | Argo CD Application | Namespace | Web replicas | URL |
+|-------------|-------------|---------------------|-----------|--------------|-----|
+| Development | [`values-dev.yaml`](webapp/values-dev.yaml) | `webapp-dev` | `webapp-dev` | 2 | http://webapp-dev.test.local |
+| Staging | [`values-staging.yaml`](webapp/values-staging.yaml) | `webapp-staging` | `webapp-staging` | 2 | http://webapp-staging.test.local |
+| Production | [`values-prod.yaml`](webapp/values-prod.yaml) | `webapp-prod` | `webapp-prod` | 3 | http://webapp-prod.test.local |
+
+Each values file sets `environment` and `namespace`. The ApplicationSet reads these fields to name the Application and choose its destination namespace. The `environment` value must match the file name, for example `environment: dev` in `values-dev.yaml`.
 
 ```mermaid
 flowchart LR
-  Git["Git k8s-labs<br/>lab11/webapp"] --> Argo["Argo CD<br/>Application webapp"]
-  Argo --> Web["mongo-express<br/>webapp.test.local"]
-  Argo --> DB["MongoDB + PVC"]
-  Web --> DB
+  Git["Git k8s-labs<br/>lab11/webapp/values-*.yaml"] --> AS["ApplicationSet<br/>webapp-environments"]
+  AS --> Dev["webapp-dev"]
+  AS --> Staging["webapp-staging"]
+  AS --> Prod["webapp-prod"]
+  Dev --> DevNS["Namespace webapp-dev<br/>web + MongoDB"]
+  Staging --> StagingNS["Namespace webapp-staging<br/>web + MongoDB"]
+  Prod --> ProdNS["Namespace webapp-prod<br/>web + MongoDB"]
 ```
 
-Preview the rendered chart locally:
+Preview the rendered charts locally:
 
 ```bash
-helm lint lab11/webapp -f lab11/webapp/values-dev.yaml
-helm template webapp lab11/webapp --namespace webapp -f lab11/webapp/values-dev.yaml
+for env in dev staging prod; do
+  helm lint lab11/webapp -f lab11/webapp/values-$env.yaml
+  helm template webapp lab11/webapp --namespace webapp-$env -f lab11/webapp/values-$env.yaml
+done
 ```
 
-Argo CD reads files from Git. Commit and push the `lab11/webapp/` chart to the `main` branch of the repository configured in `application-webapp.yml`. If you use a fork, change `spec.source.repoURL` to your repository.
+Argo CD reads files from Git. Commit and push the `lab11/webapp/` chart to the `main` branch of the repository configured in `application-webapp.yml`. If you use a fork, change both `repoURL` fields in `application-webapp.yml` to your repository.
 
-Then create the Application:
+Then create the ApplicationSet:
 
 ```bash
 kubectl apply -f lab11/application-webapp.yml
+kubectl -n argocd get applicationsets,applications
 ```
 
-The `webapp` Application uses manual sync. Open http://argocd.test.local, select **webapp**, and click **Sync**. Then check its status:
+All three generated Applications use manual sync. Open http://argocd.test.local, select **webapp-dev**, **webapp-staging**, or **webapp-prod**, and click **Sync**. Then check their status:
 
 ```bash
-kubectl -n argocd get application webapp
-kubectl -n webapp get deploy,svc,pods,pvc,ingress
+kubectl -n argocd get applications
+for env in dev staging prod; do
+  kubectl -n webapp-$env get deploy,svc,pods,pvc,ingress
+done
 ```
 
-Expect **Synced** and **Healthy**, then open:
+Expect **Synced** and **Healthy**, then open the environment URL from the table above.
 
-```
-http://webapp.test.local
-```
-
-To change the deployment, edit [`webapp/values-dev.yaml`](webapp/values-dev.yaml), for example `web.replicas`, and commit and push the change. Argo CD detects the change automatically, or you can request a refresh:
+To change a deployment, edit that environment's values file, for example `web.replicas` in [`webapp/values-dev.yaml`](webapp/values-dev.yaml), and commit and push the change. Argo CD detects the change automatically, or you can request a refresh:
 
 ```bash
-kubectl -n argocd annotate application webapp argocd.argoproj.io/refresh=normal --overwrite
+kubectl -n argocd annotate application webapp-dev argocd.argoproj.io/refresh=normal --overwrite
 ```
 
 The Application will show **OutOfSync**. Click **Sync** in the Argo CD UI to deploy the change.
+
+To add an environment, copy an existing values file to `values-<environment>.yaml`, set a unique `environment`, `namespace`, and `ingress.host`, then commit and push. Removing an environment values file deletes its generated Application and its resources.
+
+### Migrate from the single webapp Application
+
+If you previously deployed the single `webapp` Application, it remains in the `webapp` namespace after applying the ApplicationSet. The new environments start with separate, empty databases. Back up any data you need, then optionally remove the old deployment:
+
+```bash
+kubectl -n argocd delete application webapp --ignore-not-found
+kubectl delete namespace webapp --ignore-not-found
+```
 
 ## Upgrade values
 
@@ -252,11 +277,11 @@ helm upgrade argocd argo/argo-cd \
 
 ## Cleanup
 
-Deleting the `webapp` Application also deletes its MongoDB persistent volume and data.
+Deleting the ApplicationSet also deletes the generated Applications, their MongoDB persistent volumes, and their data.
 
 ```bash
-kubectl delete -f lab11/application-webapp.yml --ignore-not-found
-kubectl delete namespace webapp --ignore-not-found
+kubectl delete -f lab11/application-webapp.yml --ignore-not-found --cascade=foreground
+kubectl delete namespace webapp-dev webapp-staging webapp-prod --ignore-not-found
 kubectl delete -f lab11/guestbook-ingress.yml --ignore-not-found
 kubectl delete -f lab11/application-guestbook.yml --ignore-not-found
 kubectl delete namespace guestbook --ignore-not-found

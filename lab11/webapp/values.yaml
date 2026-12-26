@@ -1,5 +1,7 @@
 # Default values for the sample web app and MongoDB
 
+namespace: "" # empty uses the Helm release namespace
+
 web:
   replicas: 1
   image:

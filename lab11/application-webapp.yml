@@ -1,24 +1,43 @@
 apiVersion: argoproj.io/v1alpha1
-kind: Application
+kind: ApplicationSet
 metadata:
-  name: webapp
+  name: webapp-environments
   namespace: argocd
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
-  source:
-    repoURL: https://github.com/youssefshibl/k8s-labs.git
-    targetRevision: main
-    path: lab11/webapp
-    helm:
-      releaseName: webapp
-      valueFiles:
-        - values-dev.yaml
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: webapp
-  # Manual sync: trigger Sync from the Argo CD UI or CLI.
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
   syncPolicy:
-    syncOptions:
-      - CreateNamespace=true
+    applicationsSync: sync
+  generators:
+    - git:
+        repoURL: https://github.com/youssefshibl/k8s-labs.git
+        revision: main
+        files:
+          - path: lab11/webapp/values-*.yaml
+  template:
+    metadata:
+      name: 'webapp-{{ .environment }}'
+      namespace: argocd
+      labels:
+        app: webapp-environments
+        environment: '{{ .environment }}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/youssefshibl/k8s-labs.git
+        targetRevision: main
+        path: lab11/webapp
+        helm:
+          releaseName: webapp
+          valueFiles:
+            - 'values-{{ .environment }}.yaml'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ .namespace }}'
+      # Manual sync: trigger Sync from the Argo CD UI or CLI.
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true

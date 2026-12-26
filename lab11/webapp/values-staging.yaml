@@ -1,0 +1,16 @@
+# Staging environment
+environment: staging
+namespace: webapp-staging
+
+web:
+  replicas: 2
+
+ingress:
+  host: webapp-staging.test.local
+
+mongodb:
+  auth:
+    database: stagingdb
+  persistence:
+    enabled: true
+    size: 1Gi

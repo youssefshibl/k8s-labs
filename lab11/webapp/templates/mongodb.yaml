@@ -3,7 +3,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: {{ include "webapp.name" $db }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
   labels:
     {{- include "webapp.labels" $db | nindent 4 }}
 type: Opaque
@@ -17,7 +17,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "webapp.name" $db }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
   labels:
     {{- include "webapp.labels" $db | nindent 4 }}
 spec:
@@ -35,7 +35,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "webapp.name" $db }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
   labels:
     {{- include "webapp.labels" $db | nindent 4 }}
 spec:
@@ -102,7 +102,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "webapp.name" $db }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
   labels:
     {{- include "webapp.labels" $db | nindent 4 }}
 spec:

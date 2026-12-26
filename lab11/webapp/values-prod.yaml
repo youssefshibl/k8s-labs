@@ -1,0 +1,16 @@
+# Production environment
+environment: prod
+namespace: webapp-prod
+
+web:
+  replicas: 3
+
+ingress:
+  host: webapp-prod.test.local
+
+mongodb:
+  auth:
+    database: proddb
+  persistence:
+    enabled: true
+    size: 2Gi
